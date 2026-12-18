@@ -2,11 +2,11 @@ import { useCallback, useEffect, useState } from 'react';
 import { useAdminSettings } from '@/context/AdminSettingsContext';
 import { useLocale, useT } from '@/context/LocaleContext';
 import { Btn, Card, MessageBanner, Select } from '@/components/ui';
-import { adminFetchJson } from '@/utils/adminFetch';
+import { adminFetchJson, adminFetchResponse } from '@/utils/adminFetch';
 import { isAdminSessionExpiredError } from '@/utils/adminSession';
 
 type MirrorMode = 'auto' | 'server' | 'upstream';
-type MirrorKind = 'page' | 'audio' | 'tafsir' | 'mutashabihat';
+type MirrorKind = 'page' | 'audio' | 'tafsir' | 'mutashabihat' | 'tilawa';
 
 type SourceRow = {
   kind: MirrorKind;
@@ -17,7 +17,10 @@ type SourceRow = {
   mode: MirrorMode;
   files: number;
   bytes: number;
+  path?: string;
   degraded: boolean;
+  lastCheckedAt?: string | null;
+  lastUpdatedAt?: string | null;
 };
 
 type JobState = {
@@ -34,14 +37,33 @@ type StatusData = {
   audio: SourceRow[];
   tafsir: SourceRow[];
   mutashabihat: SourceRow[];
+  tilawa?: SourceRow[];
   job: JobState;
 };
 
 type Envelope<T> = { message?: string; data?: T };
 
 function formatBytes(bytes: number): string {
-  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  if (!Number.isFinite(bytes) || bytes <= 0) return '—';
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(bytes < 10_240 ? 1 : 0)} KB`;
+  if (bytes < 1024 * 1024 * 1024) {
+    const mb = bytes / (1024 * 1024);
+    return `${mb.toFixed(mb < 10 ? 1 : 0)} MB`;
+  }
+  return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
+}
+
+function saveBlob(blob: Blob, fileName: string) {
+  const objectUrl = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = objectUrl;
+  anchor.download = fileName;
+  anchor.rel = 'noopener';
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  window.setTimeout(() => URL.revokeObjectURL(objectUrl), 30_000);
 }
 
 export function MushafMirrorPanel() {
@@ -86,6 +108,7 @@ export function MushafMirrorPanel() {
 
   function pickedItems() {
     const rows = [
+      ...(status?.tilawa ?? []),
       ...(status?.pages ?? []),
       ...(status?.audio ?? []),
       ...(status?.tafsir ?? []),
@@ -162,6 +185,30 @@ export function MushafMirrorPanel() {
     }
   }
 
+  async function saveToThisComputer(row: SourceRow) {
+    if (!adminToken || row.files <= 0) return;
+    const key = `${row.kind}:${row.id}:export`;
+    setBusy(key);
+    try {
+      const response = await adminFetchResponse(
+        `${base}/admin/export/${row.kind}/${encodeURIComponent(row.id)}`,
+        adminToken,
+      );
+      const blob = await response.blob();
+      saveBlob(blob, `${row.kind}-${row.id}.zip`);
+      setMessage({ text: t('mushafMirror.savedLocally'), type: 'success' });
+    } catch (error) {
+      if (!isAdminSessionExpiredError(error)) {
+        setMessage({
+          text: error instanceof Error ? error.message : t('common.error'),
+          type: 'error',
+        });
+      }
+    } finally {
+      setBusy(null);
+    }
+  }
+
   if (!adminToken) {
     return <p className="text-sm text-text-muted">{t('mushafMirror.signIn')}</p>;
   }
@@ -183,6 +230,8 @@ export function MushafMirrorPanel() {
             </th>
             <th className="px-2 py-2 font-medium">{t('mushafMirror.source')}</th>
             <th className="px-2 py-2 font-medium">{t('mushafMirror.files')}</th>
+            <th className="px-2 py-2 font-medium">{t('mushafMirror.size')}</th>
+            <th className="px-2 py-2 font-medium">{t('mushafMirror.location')}</th>
             <th className="px-2 py-2 font-medium">{t('mushafMirror.mode')}</th>
             <th className="px-2 py-2 font-medium" />
           </tr>
@@ -200,13 +249,47 @@ export function MushafMirrorPanel() {
               </td>
               <td className="px-2 py-2">
                 <div className="font-medium">{title(row)}</div>
+                <div className="text-xs text-text-muted">{row.id}</div>
+                {row.lastUpdatedAt ? (
+                  <div className="text-xs text-text-muted">
+                    {t('mushafMirror.tilawaLastUpdated').replace(
+                      '{date}',
+                      new Date(row.lastUpdatedAt).toLocaleString(locale === 'ar' ? 'ar-EG' : 'en-US'),
+                    )}
+                  </div>
+                ) : null}
+                {row.lastCheckedAt ? (
+                  <div className="text-xs text-text-muted">
+                    {t('mushafMirror.tilawaLastChecked').replace(
+                      '{date}',
+                      new Date(row.lastCheckedAt).toLocaleString(locale === 'ar' ? 'ar-EG' : 'en-US'),
+                    )}
+                  </div>
+                ) : null}
                 {row.degraded ? (
                   <div className="text-xs text-amber-600">{t('mushafMirror.degraded')}</div>
                 ) : null}
               </td>
               <td className="px-2 py-2 whitespace-nowrap">
                 {row.files} / {row.total}
-                {row.bytes > 0 ? ` · ${formatBytes(row.bytes)}` : ''}
+              </td>
+              <td className="px-2 py-2 whitespace-nowrap">{formatBytes(row.bytes)}</td>
+              <td className="px-2 py-2 max-w-[220px]">
+                {row.files > 0 && row.path ? (
+                  <button
+                    type="button"
+                    className="break-all text-start text-xs text-emerald-700 underline-offset-2 hover:underline dark:text-emerald-400"
+                    title={row.path}
+                    onClick={() => {
+                      void navigator.clipboard?.writeText(row.path ?? '');
+                      setMessage({ text: t('mushafMirror.pathCopied'), type: 'info' });
+                    }}
+                  >
+                    {row.path}
+                  </button>
+                ) : (
+                  <span className="text-xs text-text-muted">{t('mushafMirror.notOnServerYet')}</span>
+                )}
               </td>
               <td className="px-2 py-2">
                 <Select
@@ -236,6 +319,17 @@ export function MushafMirrorPanel() {
                     {t('mushafMirror.download')}
                   </Btn>
                   <Btn
+                    variant="secondary"
+                    disabled={
+                      busy !== null || row.files === 0 || status?.job?.status === 'running'
+                    }
+                    onClick={() => void saveToThisComputer(row)}
+                  >
+                    {busy === `${row.kind}:${row.id}:export`
+                      ? t('mushafMirror.savingLocally')
+                      : t('mushafMirror.saveToThisPc')}
+                  </Btn>
+                  <Btn
                     variant="danger"
                     disabled={busy !== null || row.files === 0 || status?.job?.status === 'running'}
                     onClick={() => {
@@ -260,16 +354,21 @@ export function MushafMirrorPanel() {
   );
 
   const job = status?.job;
+  const audioCount = status?.audio?.length ?? 0;
 
   return (
     <div className="space-y-4">
       <p className="text-sm text-text-muted">{t('mushafMirror.intro')}</p>
+      <p className="text-sm text-text-muted">{t('mushafMirror.localExportHint')}</p>
       <div className="flex flex-wrap items-center gap-2">
         <Btn variant="secondary" onClick={() => void load()}>
           {t('mushafMirror.refresh')}
         </Btn>
         {job?.status === 'running' ? (
-          <Btn variant="danger" onClick={() => void act('cancel', '/admin/download/cancel', {}, t('mushafMirror.cancel'))}>
+          <Btn
+            variant="danger"
+            onClick={() => void act('cancel', '/admin/download/cancel', {}, t('mushafMirror.cancel'))}
+          >
             {t('mushafMirror.cancel')}
           </Btn>
         ) : null}
@@ -312,11 +411,39 @@ export function MushafMirrorPanel() {
         </Btn>
       </div>
       <Card>
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-base font-semibold">{t('mushafMirror.tilawa')}</h2>
+            <p className="mt-1 text-xs text-text-muted">{t('mushafMirror.tilawaHint')}</p>
+          </div>
+          <Btn
+            variant="secondary"
+            disabled={busy !== null || status?.job?.status === 'running'}
+            onClick={() =>
+              void act(
+                'tilawa:check-updates',
+                '/admin/tilawa/check-updates',
+                { id: 'v1' },
+                t('mushafMirror.tilawaUpdateStarted'),
+              )
+            }
+          >
+            {t('mushafMirror.tilawaCheckUpdates')}
+          </Btn>
+        </div>
+        {table(status?.tilawa ?? [])}
+      </Card>
+      <Card>
         <h2 className="mb-3 text-base font-semibold">{t('mushafMirror.pages')}</h2>
         {table(status?.pages ?? [])}
       </Card>
       <Card>
-        <h2 className="mb-3 text-base font-semibold">{t('mushafMirror.audio')}</h2>
+        <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="text-base font-semibold">{t('mushafMirror.audio')}</h2>
+          <span className="text-xs text-text-muted">
+            {t('mushafMirror.audioCount').replace('{count}', String(audioCount))}
+          </span>
+        </div>
         {table(status?.audio ?? [])}
       </Card>
       <Card>

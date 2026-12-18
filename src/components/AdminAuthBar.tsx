@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { consumeAdminSessionExpiredNotice } from '@/utils/adminSession';
 import {
   useAdminSettings,
@@ -10,12 +10,15 @@ import {
 } from '@/context/AdminSettingsContext';
 import { useLocale, useT } from '@/context/LocaleContext';
 import { loginWithPassword, verifyAdministratorAccess, isLocalhostApi } from '@/utils/authLogin';
+import { discoverLocalHttpPorts, resolveReachableApiUrl } from '@/utils/localApiPorts';
 import { Btn, Field, Input } from '@/components/ui';
 
 type Props = {
   /** Show a short hint under the form (e.g. logs page) */
   showTestHint?: boolean;
 };
+
+const MANUAL_API = '__manual__';
 
 function readRememberMeDefault(): boolean {
   if (typeof localStorage === 'undefined') return true;
@@ -27,6 +30,179 @@ function readRememberMeDefault(): boolean {
 function readRememberedEmail(): string {
   if (typeof localStorage === 'undefined') return '';
   return localStorage.getItem(STORAGE_REMEMBERED_EMAIL) || '';
+}
+
+function normalizeBaseUrl(url: string): string {
+  return url.trim().replace(/\/$/, '');
+}
+
+function isLocalhostUrl(url: string): boolean {
+  return /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(normalizeBaseUrl(url));
+}
+
+function BackendApiPicker({
+  serverUrl,
+  setServerUrl,
+  selectClassName,
+}: {
+  serverUrl: string;
+  setServerUrl: (url: string) => void;
+  selectClassName: string;
+}) {
+  const t = useT();
+  const normalizedServer = normalizeBaseUrl(serverUrl);
+  const [manualMode, setManualMode] = useState(
+    () =>
+      normalizedServer !== REMOTE_SERVER &&
+      normalizedServer !== DEFAULT_SERVER &&
+      !isLocalhostUrl(normalizedServer),
+  );
+  const [manualDraft, setManualDraft] = useState(() =>
+    normalizedServer === REMOTE_SERVER || isLocalhostUrl(normalizedServer)
+      ? ''
+      : normalizedServer,
+  );
+  const [localUrls, setLocalUrls] = useState<string[]>([]);
+  const [scanning, setScanning] = useState(false);
+
+  const refreshLocalPorts = useCallback(async () => {
+    setScanning(true);
+    try {
+      const result = await discoverLocalHttpPorts();
+      setLocalUrls(result.urls);
+      const next = resolveReachableApiUrl(serverUrl, result.urls);
+      if (next !== normalizeBaseUrl(serverUrl)) {
+        setServerUrl(next);
+      }
+    } catch {
+      setLocalUrls([]);
+      if (isLocalhostUrl(serverUrl)) setServerUrl(REMOTE_SERVER);
+    } finally {
+      setScanning(false);
+    }
+  }, [serverUrl, setServerUrl]);
+
+  useEffect(() => {
+    void refreshLocalPorts();
+    // Scan once on mount; manual refresh uses the button.
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- intentional mount-only scan
+  }, []);
+
+  useEffect(() => {
+    if (normalizedServer === REMOTE_SERVER) {
+      setManualMode(false);
+      return;
+    }
+    if (localUrls.includes(normalizedServer) || isLocalhostUrl(normalizedServer)) {
+      setManualMode(false);
+      return;
+    }
+    setManualMode(true);
+    setManualDraft(normalizedServer);
+  }, [normalizedServer, localUrls]);
+
+  const selectValue = useMemo(() => {
+    if (manualMode) return MANUAL_API;
+    if (normalizedServer === REMOTE_SERVER) return REMOTE_SERVER;
+    if (localUrls.includes(normalizedServer)) return normalizedServer;
+    if (isLocalhostUrl(normalizedServer)) return normalizedServer;
+    return MANUAL_API;
+  }, [manualMode, normalizedServer, localUrls]);
+
+  const applyManual = (raw: string) => {
+    const next = normalizeBaseUrl(raw);
+    if (!next) return;
+    setServerUrl(next);
+  };
+
+  return (
+    <div className="flex w-full flex-col gap-1.5">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-[11px] font-semibold uppercase tracking-wider text-text-muted">
+          {t('auth.toolbarApi')}
+        </span>
+        <button
+          type="button"
+          onClick={() => void refreshLocalPorts()}
+          disabled={scanning}
+          className="text-[11px] font-medium text-brand-primary hover:underline disabled:opacity-50"
+        >
+          {scanning ? t('auth.localPortsScanning') : t('auth.localPortsRefresh')}
+        </button>
+      </div>
+      <select
+        value={
+          selectValue === MANUAL_API ||
+          selectValue === REMOTE_SERVER ||
+          localUrls.includes(selectValue) ||
+          isLocalhostUrl(selectValue)
+            ? selectValue
+            : MANUAL_API
+        }
+        onChange={(e) => {
+          const value = e.target.value;
+          if (value === MANUAL_API) {
+            setManualMode(true);
+            const draft =
+              manualDraft.trim() ||
+              (isLocalhostUrl(normalizedServer) ? '' : normalizedServer) ||
+              REMOTE_SERVER;
+            setManualDraft(draft);
+            if (draft && draft !== REMOTE_SERVER && !isLocalhostUrl(draft)) {
+              setServerUrl(draft);
+            }
+            return;
+          }
+          setManualMode(false);
+          setServerUrl(value);
+        }}
+        className={selectClassName}
+      >
+        <option value={REMOTE_SERVER}>{t('auth.remoteApi')}</option>
+        <optgroup label={t('auth.localPortsGroup')}>
+          {(localUrls.includes(normalizedServer) || !isLocalhostUrl(normalizedServer)
+            ? localUrls
+            : [...new Set([...localUrls, normalizedServer])]
+          ).map((url) => {
+            const portMatch = url.match(/:(\d+)$/);
+            const port = portMatch?.[1] || '3000';
+            return (
+              <option key={url} value={url}>
+                {t('auth.localPort', { port })}
+              </option>
+            );
+          })}
+        </optgroup>
+        <option value={MANUAL_API}>{t('auth.manualApi')}</option>
+      </select>
+      {scanning && localUrls.length <= 1 ? (
+        <p className="text-[11px] text-text-muted">{t('auth.localPortsScanning')}</p>
+      ) : null}
+      {!scanning && localUrls.length <= 1 ? (
+        <p className="text-[11px] text-text-muted">{t('auth.localPortsEmpty')}</p>
+      ) : null}
+      {manualMode ? (
+        <>
+          <Input
+            value={manualDraft}
+            onChange={(e) => setManualDraft(e.target.value)}
+            onBlur={() => applyManual(manualDraft)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                applyManual(manualDraft);
+              }
+            }}
+            placeholder={t('auth.manualApiPlaceholder')}
+            className="h-10 font-mono text-xs shadow-sm dark:shadow-none sm:text-sm"
+            spellCheck={false}
+            title={manualDraft || undefined}
+          />
+          <p className="text-[11px] text-text-muted">{t('auth.manualApiHint')}</p>
+        </>
+      ) : null}
+    </div>
+  );
 }
 
 export function AdminAuthBar({ showTestHint }: Props) {
@@ -114,18 +290,12 @@ export function AdminAuthBar({ showTestHint }: Props) {
         <div className="w-full">
           <div className="rounded-2xl border border-gray-200/95 bg-gray-50/95 p-4 shadow-sm dark:border-gray-600 dark:bg-gray-900/60 dark:shadow-inner">
             <div className="flex flex-col gap-4 lg:flex-row lg:items-stretch rtl-flip-row">
-              <div className="flex w-full flex-col gap-1.5 lg:w-[min(100%,14rem)] lg:shrink-0">
-                <span className="text-[11px] font-semibold uppercase tracking-wider text-text-muted">
-                  {t('auth.toolbarApi')}
-                </span>
-                <select
-                  value={serverUrl}
-                  onChange={(e) => setServerUrl(e.target.value)}
-                  className={selectToolbarClass}
-                >
-                  <option value={DEFAULT_SERVER}>{t('auth.localApi')}</option>
-                  <option value={REMOTE_SERVER}>{t('auth.remoteApi')}</option>
-                </select>
+              <div className="flex w-full flex-col gap-1.5 lg:w-[min(100%,18rem)] lg:shrink-0">
+                <BackendApiPicker
+                  serverUrl={serverUrl}
+                  setServerUrl={setServerUrl}
+                  selectClassName={selectToolbarClass}
+                />
               </div>
 
               <div
@@ -184,18 +354,12 @@ export function AdminAuthBar({ showTestHint }: Props) {
         <div className="overflow-hidden rounded-2xl border border-gray-200/95 bg-gray-50/95 shadow-sm dark:border-gray-600 dark:bg-gray-900/60 dark:shadow-inner">
           <div className="p-4">
             <div className="flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-end rtl-flip-row">
-              <div className="flex w-full flex-col gap-1.5 sm:w-[min(100%,14rem)] sm:shrink-0">
-                <span className="text-[11px] font-semibold uppercase tracking-wider text-text-muted">
-                  {t('auth.toolbarApi')}
-                </span>
-                <select
-                  value={serverUrl}
-                  onChange={(e) => setServerUrl(e.target.value)}
-                  className={selectToolbarClass}
-                >
-                  <option value={DEFAULT_SERVER}>{t('auth.localApi')}</option>
-                  <option value={REMOTE_SERVER}>{t('auth.remoteApi')}</option>
-                </select>
+              <div className="flex w-full flex-col gap-1.5 sm:w-[min(100%,18rem)] sm:shrink-0">
+                <BackendApiPicker
+                  serverUrl={serverUrl}
+                  setServerUrl={setServerUrl}
+                  selectClassName={selectToolbarClass}
+                />
               </div>
               <div className="flex min-w-0 flex-1 flex-col gap-1.5 sm:min-w-[12rem]">
                 <span className="text-[11px] font-semibold uppercase tracking-wider text-text-muted">

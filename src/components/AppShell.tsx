@@ -12,10 +12,10 @@ import { Btn, Modal } from '@/components/ui';
 import { useAppVersion } from '@/hooks/useAppVersion';
 
 const linkClass = ({ isActive }: { isActive: boolean }) =>
-  `rounded-lg px-4 py-2 text-sm font-medium transition ${
+  `rounded-lg px-3.5 py-2 text-sm font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/40 ${
     isActive
-      ? 'bg-brand-primary text-white'
-      : 'text-text-secondary hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-800'
+      ? 'bg-brand-primary text-white shadow-sm'
+      : 'text-text-secondary hover:bg-gray-100/90 dark:text-gray-300 dark:hover:bg-gray-800'
   }`;
 
 export function AppShell() {
@@ -67,28 +67,32 @@ export function AppShell() {
       </Modal>
 
       <AppUpdateProvider>
-      <AppUpdateBanner />
+        <AppUpdateBanner />
 
-      <div className="border-b border-gray-200 bg-white px-4 py-3 dark:border-gray-700 dark:bg-gray-900">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 rtl-flip-row">
-          <div className="flex min-w-0 items-center gap-3 rtl-flip-row">
-            <img
-              src={`${import.meta.env.BASE_URL}hafezway-logo.png`}
-              alt=""
-              className="h-14 w-14 shrink-0 rounded-lg object-contain sm:h-16 sm:w-16"
-            />
-            <div className="min-w-0">
-              <div className="font-semibold text-brand-primary">{t('nav.brand')}</div>
-              {appVersion ? (
-                <div className="text-xs text-text-muted dark:text-gray-400">
-                  {t('nav.version', { version: appVersion })}
+        <header className="sticky top-0 z-30 border-b border-gray-200/90 bg-white/90 backdrop-blur-md dark:border-gray-800 dark:bg-gray-900/90">
+          <div className="mx-auto flex max-w-[1600px] flex-wrap items-center justify-between gap-3 px-4 py-2.5 sm:px-6 rtl-flip-row">
+            <div className="flex min-w-0 items-center gap-3 rtl-flip-row">
+              <img
+                src={`${import.meta.env.BASE_URL}hafezway-logo.png`}
+                alt=""
+                className="h-11 w-11 shrink-0 rounded-xl object-contain sm:h-12 sm:w-12"
+              />
+              <div className="min-w-0">
+                <div className="truncate text-sm font-semibold text-brand-primary sm:text-base">
+                  {t('nav.brand')}
                 </div>
-              ) : null}
+                {appVersion ? (
+                  <div className="text-[11px] text-text-muted dark:text-gray-400">
+                    {t('nav.version', { version: appVersion })}
+                  </div>
+                ) : null}
+              </div>
             </div>
-          </div>
-          <div className="flex flex-wrap items-center gap-3 rtl-flip-row">
-            <AppUpdateHeaderButton />
-            <nav className="flex gap-2">
+
+            <nav
+              className="order-last flex w-full flex-wrap gap-1.5 sm:order-none sm:w-auto sm:gap-2"
+              aria-label="Primary"
+            >
               <NavLink to="/" end className={linkClass}>
                 {t('nav.adminDashboard')}
               </NavLink>
@@ -99,16 +103,26 @@ export function AppShell() {
                 {t('nav.logsSystem')}
               </NavLink>
             </nav>
-            <Btn variant="secondary" type="button" onClick={() => setDarkMode(!darkMode)}>
-              {darkMode ? t('auth.lightMode') : t('auth.darkMode')}
-            </Btn>
-            <LanguageSwitcher />
+
+            <div className="flex flex-wrap items-center gap-2 rtl-flip-row">
+              <AppUpdateHeaderButton />
+              <Btn
+                variant="ghost"
+                size="sm"
+                type="button"
+                onClick={() => setDarkMode(!darkMode)}
+                className="border border-gray-200 dark:border-gray-700"
+              >
+                {darkMode ? t('auth.lightMode') : t('auth.darkMode')}
+              </Btn>
+              <LanguageSwitcher />
+            </div>
           </div>
+        </header>
+
+        <div className="flex-1 overflow-auto">
+          <Outlet />
         </div>
-      </div>
-      <div className="flex-1 overflow-auto">
-        <Outlet />
-      </div>
       </AppUpdateProvider>
     </div>
   );

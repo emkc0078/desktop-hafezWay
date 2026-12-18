@@ -11,8 +11,10 @@ import {
   MessageBanner,
   Modal,
   Select,
+  StatusPill,
   TableShell,
   TextArea,
+  Toolbar,
   tableCellClass,
   tableHeadClass,
 } from '@/components/ui';
@@ -112,6 +114,7 @@ export function PaymentsPanel({
   const [status, setStatus] = useState<StatusFilter>('pending');
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(20);
   const [rows, setRows] = useState<PaymentRow[]>([]);
   const [counts, setCounts] = useState<StatusCounts>({
     pending: 0,
@@ -163,7 +166,7 @@ export function PaymentsPanel({
     try {
       const qs = new URLSearchParams({
         page: String(page),
-        limit: '20',
+        limit: String(pageSize),
         status,
       });
       if (searchRef.current.trim()) qs.set('search', searchRef.current.trim());
@@ -194,7 +197,7 @@ export function PaymentsPanel({
     } finally {
       setLoading(false);
     }
-  }, [adminToken, logsApiBase, page, status, t]);
+  }, [adminToken, logsApiBase, page, pageSize, status, t]);
 
   useEffect(() => {
     void loadSettings();
@@ -295,13 +298,6 @@ export function PaymentsPanel({
         ? t('dashboard.payments.statusApproved')
         : t('dashboard.payments.statusRejected');
 
-  const statusClass = (value: PaymentStatus) =>
-    value === 'pending'
-      ? 'bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200'
-      : value === 'approved'
-        ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200'
-        : 'bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-200';
-
   const summaryCards: { id: StatusFilter; label: string; value: number; activeClass: string }[] = [
     {
       id: 'pending',
@@ -338,37 +334,38 @@ export function PaymentsPanel({
     <div className={active ? 'space-y-6' : 'hidden'}>
       {message ? <MessageBanner type={message.type === 'ok' ? 'success' : 'error'} text={message.text} /> : null}
 
-      <Card>
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h2 className="text-lg font-semibold">{t('dashboard.payments.ordersTitle')}</h2>
-            <p className="text-sm text-text-muted">{t('dashboard.payments.subtitle')}</p>
-          </div>
+      <Card
+        title={t('dashboard.payments.ordersTitle')}
+        description={t('dashboard.payments.subtitle')}
+        actions={
           <Btn variant="secondary" onClick={() => void loadPayments()} disabled={loading}>
             {t('dashboard.payments.refresh')}
           </Btn>
-        </div>
-
+        }
+      >
         <div className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           {summaryCards.map((card) => (
             <button
               key={card.id}
               type="button"
               onClick={() => changeStatus(card.id)}
-              className={`rounded-xl border px-4 py-3 text-left transition ${
+              className={`rounded-xl border px-4 py-3 text-start shadow-sm transition ${
                 status === card.id
                   ? card.activeClass
                   : 'border-gray-200 bg-white hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-900 dark:hover:bg-gray-800'
               }`}
             >
-              <div className="text-sm text-text-muted">{card.label}</div>
-              <div className="mt-1 text-2xl font-semibold">{card.value}</div>
+              <div className="text-xs font-medium uppercase tracking-wide text-text-muted">
+                {card.label}
+              </div>
+              <div className="mt-1 text-2xl font-semibold tracking-tight">{card.value}</div>
             </button>
           ))}
         </div>
 
-        <div className="mb-4 flex flex-wrap gap-3">
+        <Toolbar className="mb-4">
           <Input
+            className="min-w-[12rem] flex-1"
             placeholder={t('dashboard.payments.searchPlaceholder')}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
@@ -384,6 +381,7 @@ export function PaymentsPanel({
             }}
           />
           <Select
+            className="min-w-[10rem]"
             value={status}
             onChange={(e) => changeStatus(e.target.value as StatusFilter)}
           >
@@ -392,7 +390,7 @@ export function PaymentsPanel({
             <option value="rejected">{t('dashboard.payments.statusRejected')}</option>
             <option value="all">{t('dashboard.payments.statusAll')}</option>
           </Select>
-        </div>
+        </Toolbar>
 
         {rows.length === 0 ? (
           <p className="text-sm text-text-muted">{t('dashboard.payments.noPayments')}</p>
@@ -443,11 +441,17 @@ export function PaymentsPanel({
                   </td>
                   <td className={tableCellClass}>{formatWhen(row.submittedAt)}</td>
                   <td className={tableCellClass}>
-                    <span
-                      className={`inline-flex rounded-full px-2.5 py-1 text-xs font-medium ${statusClass(row.status)}`}
+                    <StatusPill
+                      tone={
+                        row.status === 'pending'
+                          ? 'warning'
+                          : row.status === 'approved'
+                            ? 'success'
+                            : 'danger'
+                      }
                     >
                       {statusLabel(row.status)}
-                    </span>
+                    </StatusPill>
                   </td>
                   <td className={tableCellClass}>
                     <div className="flex flex-wrap gap-2">
@@ -479,32 +483,54 @@ export function PaymentsPanel({
           </TableShell>
         )}
 
-        {pagination.pages > 1 ? (
-          <div className="mt-4 flex items-center justify-between gap-3">
-            <p className="text-sm text-text-muted">
-              {t('dashboard.payments.pageLabel', {
-                page: pagination.page,
-                pages: pagination.pages,
-              })}
-            </p>
-            <div className="flex gap-2">
-              <Btn
-                variant="secondary"
-                disabled={!pagination.hasPrev || loading}
-                onClick={() => setPage((p) => Math.max(1, p - 1))}
-              >
-                {t('common.previous')}
-              </Btn>
-              <Btn
-                variant="secondary"
-                disabled={!pagination.hasNext || loading}
-                onClick={() => setPage((p) => p + 1)}
-              >
-                {t('common.next')}
-              </Btn>
-            </div>
-          </div>
-        ) : null}
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+          <label className="relative z-10 flex shrink-0 items-center gap-2 text-sm text-text-secondary">
+            <span>{t('common.perPage')}</span>
+            <Select
+              className="relative z-10 w-auto min-w-[4.5rem] shrink-0"
+              value={String(pageSize)}
+              disabled={loading}
+              onChange={(e) => {
+                const size = Number(e.target.value);
+                if (!Number.isFinite(size) || size < 1) return;
+                setPageSize(size);
+                setPage(1);
+              }}
+            >
+              {[10, 20, 50, 100].map((n) => (
+                <option key={n} value={String(n)}>
+                  {n}
+                </option>
+              ))}
+            </Select>
+          </label>
+          {pagination.pages > 1 ? (
+            <>
+              <p className="text-sm text-text-muted">
+                {t('dashboard.payments.pageLabel', {
+                  page: pagination.page,
+                  pages: pagination.pages,
+                })}
+              </p>
+              <div className="flex gap-2">
+                <Btn
+                  variant="secondary"
+                  disabled={!pagination.hasPrev || loading}
+                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                >
+                  {t('common.previous')}
+                </Btn>
+                <Btn
+                  variant="secondary"
+                  disabled={!pagination.hasNext || loading}
+                  onClick={() => setPage((p) => p + 1)}
+                >
+                  {t('common.next')}
+                </Btn>
+              </div>
+            </>
+          ) : null}
+        </div>
       </Card>
 
       <Card>
@@ -570,15 +596,23 @@ export function PaymentsPanel({
                 <span className="text-text-muted">{t('dashboard.payments.email')}: </span>
                 {selected.user?.email || '—'}
               </p>
-              <p>
+              <p className="flex flex-wrap items-center gap-2">
                 <span className="text-text-muted">{t('dashboard.payments.status')}: </span>
-                <span className={`inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${statusClass(selected.status)}`}>
+                <StatusPill
+                  tone={
+                    selected.status === 'pending'
+                      ? 'warning'
+                      : selected.status === 'approved'
+                        ? 'success'
+                        : 'danger'
+                  }
+                >
                   {statusLabel(selected.status)}
-                </span>
+                </StatusPill>
               </p>
               <p>
                 <span className="text-text-muted">{t('dashboard.payments.plan')}: </span>
-                <span title={selected.planKey || undefined}>
+                <span className="font-medium text-text-primary dark:text-gray-100" title={selected.planKey || undefined}>
                   {signupPlanLabel(selected.planKey, t)}
                 </span>
               </p>

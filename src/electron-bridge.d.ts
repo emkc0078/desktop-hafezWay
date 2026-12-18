@@ -71,6 +71,12 @@ declare global {
         stdout?: string;
         stderr?: string;
       }>;
+      listLocalHttpPorts: () => Promise<{
+        ok: boolean;
+        ports: number[];
+        urls: string[];
+        error?: string;
+      }>;
       listLocalConfigsArchives: () => Promise<ListLocalConfigsArchivesResult>;
       pickConfigsArchive: () => Promise<PickConfigsArchiveResult>;
       runRestoreOnServer: (opts: RestoreOnServerOptions) => Promise<RestoreOnServerResult>;

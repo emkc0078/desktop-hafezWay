@@ -9,7 +9,19 @@
     @apply h-full min-h-0;
   }
   body {
-    @apply bg-surface-background text-text-primary antialiased dark:bg-gray-900 dark:text-gray-100;
+    @apply bg-surface-background text-text-primary antialiased dark:bg-gray-950 dark:text-gray-100;
+    background-image: radial-gradient(
+      ellipse 120% 80% at 50% -20%,
+      rgb(210 244 224 / 0.55),
+      transparent 55%
+    );
+  }
+  .dark body {
+    background-image: radial-gradient(
+      ellipse 100% 60% at 50% -15%,
+      rgb(18 183 106 / 0.08),
+      transparent 50%
+    );
   }
   html[dir='rtl'] body {
     font-family: system-ui, 'Segoe UI', Tahoma, 'Noto Sans Arabic', 'Arabic UI Display', sans-serif;
@@ -27,6 +39,46 @@
   .dark .text-text-muted {
     @apply text-gray-400;
   }
+
+  .admin-page {
+    @apply min-h-full;
+  }
+
+  .admin-page-main {
+    @apply min-w-0 flex-1 space-y-5 overflow-x-hidden p-4 sm:space-y-6 sm:p-6;
+  }
+}
+
+/* Dashboard side navigation */
+.admin-side-nav {
+  box-shadow: inset -1px 0 0 rgb(229 231 235 / 0.6);
+}
+.dark .admin-side-nav {
+  box-shadow: inset -1px 0 0 rgb(55 65 81 / 0.5);
+}
+html[dir='rtl'] .admin-side-nav {
+  box-shadow: inset 1px 0 0 rgb(229 231 235 / 0.6);
+}
+html[dir='rtl'].dark .admin-side-nav,
+.dark html[dir='rtl'] .admin-side-nav {
+  box-shadow: inset 1px 0 0 rgb(55 65 81 / 0.5);
+}
+.admin-side-nav-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: rgb(209 213 219) transparent;
+}
+.dark .admin-side-nav-scroll {
+  scrollbar-color: rgb(75 85 99) transparent;
+}
+.admin-side-nav-scroll::-webkit-scrollbar {
+  width: 6px;
+}
+.admin-side-nav-scroll::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: rgb(209 213 219);
+}
+.dark .admin-side-nav-scroll::-webkit-scrollbar-thumb {
+  background: rgb(75 85 99);
 }
 
 /* RTL-aware spacing for flex rows */
@@ -53,36 +105,37 @@ html[dir='rtl'] .rtl-flip-row {
   border-bottom-color: rgb(75 85 99);
 }
 
-/* Dashboard tables (rooms, users, student reports) — alternating rows */
+/* Dashboard tables — soft stripes + brand hover */
 .admin-striped-table .admin-data-table thead tr {
-  background-color: rgb(243 244 246);
+  background-color: rgb(249 250 251);
 }
 .admin-striped-table .admin-data-table tbody tr {
-  border-bottom: 1px solid rgb(229 231 235);
+  border-bottom: 1px solid rgb(243 244 246);
+  transition: background-color 0.12s ease;
 }
 .admin-striped-table .admin-data-table tbody tr:nth-child(odd) {
   background-color: rgb(255 255 255);
 }
 .admin-striped-table .admin-data-table tbody tr:nth-child(even) {
-  background-color: rgb(243 244 246);
+  background-color: rgb(249 250 251);
 }
 .admin-striped-table .admin-data-table tbody tr:hover {
   background-color: rgb(236 253 245);
 }
 .dark .admin-striped-table .admin-data-table thead tr {
-  background-color: rgb(31 41 55);
+  background-color: rgb(17 24 39);
 }
 .dark .admin-striped-table .admin-data-table tbody tr {
   border-bottom-color: rgb(55 65 81);
 }
 .dark .admin-striped-table .admin-data-table tbody tr:nth-child(odd) {
-  background-color: rgb(31 41 55);
+  background-color: rgb(31 41 55 / 0.55);
 }
 .dark .admin-striped-table .admin-data-table tbody tr:nth-child(even) {
-  background-color: rgb(17 24 39);
+  background-color: rgb(17 24 39 / 0.7);
 }
 .dark .admin-striped-table .admin-data-table tbody tr:hover {
-  background-color: rgb(6 78 59 / 0.45);
+  background-color: rgb(6 78 59 / 0.35);
 }
 
 /* Users table — full width, no horizontal scroll */

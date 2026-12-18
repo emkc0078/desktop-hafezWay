@@ -41,8 +41,10 @@ import {
   Input,
   MessageBanner,
   Modal,
+  PageHeader,
   Select,
   TableShell,
+  Toolbar,
   tableCellClass,
   tableHeadClass,
   TextArea,
@@ -742,7 +744,11 @@ export function AdminDashboardPage() {
   const [userRole, setUserRole] = useState('');
   const [userTypeFilter, setUserTypeFilter] = useState('');
   const [userSignInFilter, setUserSignInFilter] = useState('');
+  const [roomsPageSize, setRoomsPageSize] = useState(20);
   const [usersPageSize, setUsersPageSize] = useState(20);
+  const [commentsPageSize, setCommentsPageSize] = useState(20);
+  const [studentReportsPageSize, setStudentReportsPageSize] = useState(20);
+  const [roomRatingsPageSize, setRoomRatingsPageSize] = useState(20);
   const [commentSearch, setCommentSearch] = useState('');
   const [studentReportSearch, setStudentReportSearch] = useState('');
   const [roomRatingSearch, setRoomRatingSearch] = useState('');
@@ -781,7 +787,7 @@ export function AdminDashboardPage() {
       error: undefined,
     }));
     try {
-      let url = `${serverUrl}/api/rooms?page=${pages.rooms}&limit=20&status=${roomStatusFilter}`;
+      let url = `${serverUrl}/api/rooms?page=${pages.rooms}&limit=${roomsPageSize}&status=${roomStatusFilter}`;
       if (roomSearch) url += `&search=${encodeURIComponent(roomSearch)}`;
       if (roomTypeFilter) url += `&type=${roomTypeFilter}`;
       const data = await adminFetchJson<{ data?: unknown } | Record<string, unknown>>(url, adminToken);
@@ -792,7 +798,17 @@ export function AdminDashboardPage() {
       setRoomsState((prev) => ({ ...prev, loading: false, error: err.message }));
       showMessage(t('dashboard.rooms.loadError', { message: err.message }), 'error');
     }
-  }, [adminToken, serverUrl, pages.rooms, roomSearch, roomTypeFilter, roomStatusFilter, showMessage, t]);
+  }, [
+    adminToken,
+    serverUrl,
+    pages.rooms,
+    roomsPageSize,
+    roomSearch,
+    roomTypeFilter,
+    roomStatusFilter,
+    showMessage,
+    t,
+  ]);
 
   const setRoomActive = useCallback(
     async (roomId: string, active: boolean) => {
@@ -861,7 +877,12 @@ export function AdminDashboardPage() {
 
   const loadUsers = useCallback(async () => {
     if (!adminToken) return;
-    setUsersState({ loading: true });
+    // Keep filters/pagination controls mounted while refreshing.
+    setUsersState((prev) => ({
+      ...prev,
+      loading: !prev.data,
+      error: undefined,
+    }));
     try {
       let url = `${serverUrl}/api/getUsers?page=${pages.users}&limit=${usersPageSize}`;
       if (userSearch) url += `&search=${encodeURIComponent(userSearch)}`;
@@ -872,7 +893,7 @@ export function AdminDashboardPage() {
       setUsersState({ loading: false, data: data.data });
     } catch (e) {
       const err = e as Error;
-      setUsersState({ loading: false, error: err.message });
+      setUsersState((prev) => ({ ...prev, loading: false, error: err.message }));
       showMessage(t('dashboard.users.loadError', { message: err.message }), 'error');
     }
   }, [
@@ -890,48 +911,76 @@ export function AdminDashboardPage() {
 
   const loadComments = useCallback(async () => {
     if (!adminToken) return;
-    setCommentsState({ loading: true });
+    setCommentsState((prev) => ({
+      ...prev,
+      loading: !prev.data,
+      error: undefined,
+    }));
     try {
-      let url = `${serverUrl}/api/comments/getAll?page=${pages.comments}&limit=20`;
+      let url = `${serverUrl}/api/comments/getAll?page=${pages.comments}&limit=${commentsPageSize}`;
       if (commentSearch) url += `&search=${encodeURIComponent(commentSearch)}`;
       const data = await adminFetchJson<{ data: unknown }>(url, adminToken);
       setCommentsState({ loading: false, data: data.data });
     } catch (e) {
       const err = e as Error;
-      setCommentsState({ loading: false, error: err.message });
+      setCommentsState((prev) => ({ ...prev, loading: false, error: err.message }));
       showMessage(t('dashboard.comments.loadError', { message: err.message }), 'error');
     }
-  }, [adminToken, serverUrl, pages.comments, commentSearch, showMessage, t]);
+  }, [adminToken, serverUrl, pages.comments, commentsPageSize, commentSearch, showMessage, t]);
 
   const loadStudentReports = useCallback(async () => {
     if (!adminToken) return;
-    setStudentReportsState({ loading: true });
+    setStudentReportsState((prev) => ({
+      ...prev,
+      loading: !prev.data,
+      error: undefined,
+    }));
     try {
-      let url = `${serverUrl}/api/rooms/admin/student-reports?page=${pages.studentReports}&limit=20`;
+      let url = `${serverUrl}/api/rooms/admin/student-reports?page=${pages.studentReports}&limit=${studentReportsPageSize}`;
       if (studentReportSearch) url += `&search=${encodeURIComponent(studentReportSearch)}`;
       const data = await adminFetchJson<{ data: unknown }>(url, adminToken);
       setStudentReportsState({ loading: false, data: data.data });
     } catch (e) {
       const err = e as Error;
-      setStudentReportsState({ loading: false, error: err.message });
+      setStudentReportsState((prev) => ({ ...prev, loading: false, error: err.message }));
       showMessage(t('dashboard.studentReports.loadError', { message: err.message }), 'error');
     }
-  }, [adminToken, serverUrl, pages.studentReports, studentReportSearch, showMessage, t]);
+  }, [
+    adminToken,
+    serverUrl,
+    pages.studentReports,
+    studentReportsPageSize,
+    studentReportSearch,
+    showMessage,
+    t,
+  ]);
 
   const loadRoomRatings = useCallback(async () => {
     if (!adminToken) return;
-    setRoomRatingsState({ loading: true });
+    setRoomRatingsState((prev) => ({
+      ...prev,
+      loading: !prev.data,
+      error: undefined,
+    }));
     try {
-      let url = `${serverUrl}/api/rooms/admin/room-ratings?page=${pages.roomRatings}&limit=20`;
+      let url = `${serverUrl}/api/rooms/admin/room-ratings?page=${pages.roomRatings}&limit=${roomRatingsPageSize}`;
       if (roomRatingSearch) url += `&search=${encodeURIComponent(roomRatingSearch)}`;
       const data = await adminFetchJson<{ data: unknown }>(url, adminToken);
       setRoomRatingsState({ loading: false, data: data.data });
     } catch (e) {
       const err = e as Error;
-      setRoomRatingsState({ loading: false, error: err.message });
+      setRoomRatingsState((prev) => ({ ...prev, loading: false, error: err.message }));
       showMessage(t('dashboard.roomRatings.loadError', { message: err.message }), 'error');
     }
-  }, [adminToken, serverUrl, pages.roomRatings, roomRatingSearch, showMessage, t]);
+  }, [
+    adminToken,
+    serverUrl,
+    pages.roomRatings,
+    roomRatingsPageSize,
+    roomRatingSearch,
+    showMessage,
+    t,
+  ]);
 
   useEffect(() => {
     if (!adminToken) return;
@@ -1943,10 +1992,10 @@ export function AdminDashboardPage() {
     return (
       <div className="mt-4 flex flex-wrap items-center justify-center gap-3">
         {options?.onPageSizeChange ? (
-          <label className="flex items-center gap-2 text-sm text-text-secondary">
+          <label className="relative z-10 flex shrink-0 items-center gap-2 text-sm text-text-secondary">
             <span>{t('common.perPage')}</span>
             <Select
-              className="w-auto min-w-[4.5rem]"
+              className="relative z-10 w-auto min-w-[4.5rem] shrink-0"
               value={String(options.pageSize ?? 20)}
               onChange={(e) => {
                 const size = Number(e.target.value);
@@ -2086,28 +2135,23 @@ export function AdminDashboardPage() {
   }, []);
 
   return (
-    <div className="min-h-full">
-      <header className="border-b border-gray-200 bg-white px-6 py-4 dark:border-gray-700 dark:bg-gray-900">
+    <div className="admin-page">
+      <div className="border-b border-gray-200/80 bg-white/70 px-4 py-3 backdrop-blur dark:border-gray-800 dark:bg-gray-900/70 sm:px-6">
         <div
-          className={`mx-auto flex w-full flex-col gap-5 lg:flex-row lg:items-center lg:justify-between ${
+          className={`mx-auto flex w-full flex-col gap-3 lg:flex-row lg:items-center lg:justify-between ${
             isWideDashboardTab ? 'max-w-none' : 'max-w-7xl'
           }`}
         >
-          <div className="shrink-0">
-            <h1 className="text-xl font-semibold text-text-primary dark:text-gray-100">
-              {t('dashboard.title')}
-            </h1>
-            {appVersion ? (
-              <p className="mt-0.5 text-xs text-text-muted dark:text-gray-400">
-                {t('nav.version', { version: appVersion })}
-              </p>
-            ) : null}
-          </div>
+          <PageHeader
+            className="shrink-0"
+            title={t('dashboard.title')}
+            description={appVersion ? t('nav.version', { version: appVersion }) : undefined}
+          />
           <div className="min-w-0 w-full lg:max-w-5xl lg:flex-1">
             <AdminAuthBar />
           </div>
         </div>
-      </header>
+      </div>
 
       <div className="flex flex-col lg:flex-row lg:items-start">
         <DashboardSideNav
@@ -2119,20 +2163,22 @@ export function AdminDashboardPage() {
         />
 
         <main
-          className={`min-w-0 flex-1 space-y-6 overflow-x-hidden p-4 sm:p-6 ${
+          className={`admin-page-main ${
             isWideDashboardTab ? '' : 'mx-auto max-w-7xl'
           }`}
         >
         {tab === 'rooms' && (
-          <Card>
-            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-              <h2 className="text-lg font-semibold">{t('dashboard.rooms.title')}</h2>
+          <Card
+            title={t('dashboard.rooms.title')}
+            actions={
               <Btn variant="success" onClick={openCreateRoom}>
                 {t('dashboard.rooms.create')}
               </Btn>
-            </div>
-            <div className="mb-4 flex flex-wrap gap-3">
+            }
+          >
+            <Toolbar className="mb-4">
               <Input
+                className="min-w-[12rem] flex-1"
                 placeholder={t('dashboard.rooms.searchPlaceholder')}
                 value={roomSearch}
                 onChange={(e) => setRoomSearch(e.target.value)}
@@ -2162,7 +2208,7 @@ export function AdminDashboardPage() {
               <Btn variant="info" onClick={() => void loadRooms()}>
                 {t('common.refresh')}
               </Btn>
-            </div>
+            </Toolbar>
             {roomsState.loading ? (
               <p className="text-text-muted">{t('common.loading')}</p>
             ) : roomsState.error ? (
@@ -2347,17 +2393,24 @@ export function AdminDashboardPage() {
                     ))}
                   </tbody>
                 </TableShell>
-                {renderPagination(roomsData.pagination, 'rooms')}
+                {renderPagination(roomsData.pagination, 'rooms', {
+                  pageSize: roomsPageSize,
+                  onPageSizeChange: setRoomsPageSize,
+                  pageSizeChoices: [10, 20, 50, 100],
+                })}
               </>
             )}
           </Card>
         )}
 
         {tab === 'users' && (
-          <Card className="max-w-full overflow-x-hidden">
-            <h2 className="mb-4 text-lg font-semibold">{t('dashboard.users.title')}</h2>
-            <div className="mb-4 flex flex-wrap items-end gap-3">
+          <Card
+            className="max-w-full overflow-x-hidden"
+            title={t('dashboard.users.title')}
+          >
+            <Toolbar className="mb-4">
               <Input
+                className="min-w-[12rem] flex-1"
                 placeholder={t('dashboard.users.searchPlaceholder')}
                 value={userSearch}
                 onChange={(e) => setUserSearch(e.target.value)}
@@ -2373,6 +2426,7 @@ export function AdminDashboardPage() {
                 }}
               />
               <Select
+                className="min-w-[8rem]"
                 value={userRole}
                 onChange={(e) => {
                   setUserRole(e.target.value);
@@ -2386,6 +2440,7 @@ export function AdminDashboardPage() {
                 <option value="admin">{t('dashboard.users.admin')}</option>
               </Select>
               <Select
+                className="min-w-[8rem]"
                 value={userTypeFilter}
                 onChange={(e) => {
                   setUserTypeFilter(e.target.value);
@@ -2399,6 +2454,7 @@ export function AdminDashboardPage() {
                 <option value={SignupUserType.CHILDREN}>{t('dashboard.users.signupUserTypeChildren')}</option>
               </Select>
               <Select
+                className="min-w-[8rem]"
                 value={userSignInFilter}
                 onChange={(e) => {
                   setUserSignInFilter(e.target.value);
@@ -2413,10 +2469,10 @@ export function AdminDashboardPage() {
                 <option value="facebook">{t('dashboard.users.signInFacebook')}</option>
                 <option value="email">{t('dashboard.users.signInEmail')}</option>
               </Select>
-              <label className="flex flex-col gap-1 text-sm text-text-secondary">
+              <label className="relative z-10 flex shrink-0 flex-col gap-1 text-xs font-semibold uppercase tracking-wide text-text-muted">
                 <span>{t('common.perPage')}</span>
                 <Select
-                  className="min-w-[5rem]"
+                  className="relative z-10 min-w-[5rem] shrink-0"
                   value={String(usersPageSize)}
                   onChange={(e) => {
                     const size = Number(e.target.value);
@@ -2435,7 +2491,7 @@ export function AdminDashboardPage() {
               <Btn variant="info" onClick={() => void loadUsers()}>
                 {t('common.refresh')}
               </Btn>
-            </div>
+            </Toolbar>
             {usersState.loading ? (
               <p className="text-text-muted">{t('common.loading')}</p>
             ) : usersState.error ? (
@@ -2447,16 +2503,17 @@ export function AdminDashboardPage() {
                 <TableShell
                   className="admin-striped-table admin-users-table w-full max-w-full"
                   colWidths={[
-                    '11%',
+                    '10%',
+                    '7%',
+                    '13%',
+                    '5%',
                     '8%',
-                    '15%',
-                    '6%',
-                    '9%',
-                    '8%',
-                    '8%',
-                    '6%',
-                    '6%',
-                    '23%',
+                    '7%',
+                    '12%',
+                    '7%',
+                    '5%',
+                    '5%',
+                    '21%',
                   ]}
                 >
                   <thead>
@@ -2468,6 +2525,7 @@ export function AdminDashboardPage() {
                         t('dashboard.users.cols.role'),
                         t('dashboard.users.cols.plan'),
                         t('dashboard.users.cols.signIn'),
+                        t('dashboard.users.cols.registration'),
                         t('dashboard.users.cols.profile'),
                         t('dashboard.users.cols.active'),
                         t('dashboard.users.cols.frozen'),
@@ -2536,6 +2594,40 @@ export function AdminDashboardPage() {
                         <td className={tableCellClass}>
                           <UserSignInBadge provider={user.provider} t={t} />
                         </td>
+                        <td className={`${tableCellClass} break-words text-xs`}>
+                          {(() => {
+                            const ip =
+                              typeof user.registrationIp === 'string'
+                                ? user.registrationIp.trim()
+                                : '';
+                            const country =
+                              typeof user.registrationCountryName === 'string' &&
+                              user.registrationCountryName.trim()
+                                ? user.registrationCountryName.trim()
+                                : typeof user.registrationCountryCode === 'string'
+                                  ? user.registrationCountryCode.trim()
+                                  : '';
+                            if (!ip && !country) {
+                              return (
+                                <span className="text-text-muted">
+                                  {t('dashboard.users.registrationUnknown')}
+                                </span>
+                              );
+                            }
+                            return (
+                              <div className="space-y-0.5" title={[ip, country].filter(Boolean).join(' · ')}>
+                                {country ? (
+                                  <div className="font-medium text-text-primary dark:text-gray-100">
+                                    {escapeHtml(country)}
+                                  </div>
+                                ) : null}
+                                {ip ? (
+                                  <div className="font-mono text-text-muted">{escapeHtml(ip)}</div>
+                                ) : null}
+                              </div>
+                            );
+                          })()}
+                        </td>
                         <td className={tableCellClass} onClick={(e) => e.stopPropagation()}>
                           <UserProfileBadge
                             incomplete={user.isSignupProfileIncomplete === true}
@@ -2562,7 +2654,7 @@ export function AdminDashboardPage() {
                           <div className="flex max-w-full flex-wrap gap-1.5">
                           <Btn
                             variant="info"
-                            className="!px-2 !py-1 text-xs"
+                            size="sm"
                             onClick={() => {
                               const uid = String(user.id);
                               const email =
@@ -2577,7 +2669,7 @@ export function AdminDashboardPage() {
                               {user.active !== false ? (
                                 <Btn
                                   variant="warning"
-                                  className="!px-2 !py-1 text-xs"
+                                  size="sm"
                                   onClick={() => {
                                     if (confirm(t('dashboard.users.confirmDeactivate')))
                                       void userAction(`/deactivate/${user.id}`, 'PATCH');
@@ -2588,7 +2680,7 @@ export function AdminDashboardPage() {
                               ) : (
                                 <Btn
                                   variant="success"
-                                  className="!px-2 !py-1 text-xs"
+                                  size="sm"
                                   onClick={() => void userAction(`/activate/${user.id}`, 'PATCH')}
                                 >
                                   {t('dashboard.users.activate')}
@@ -2599,7 +2691,7 @@ export function AdminDashboardPage() {
                           {adminUserId && String(user.id) === adminUserId ? null : !user.isFrozen ? (
                             <Btn
                               variant="warning"
-                              className="!px-2 !py-1 text-xs"
+                              size="sm"
                               onClick={() => {
                                 if (confirm(t('dashboard.users.confirmFreeze')))
                                   void userAction(`/freeze-account/${user.id}`, 'DELETE');
@@ -2610,7 +2702,7 @@ export function AdminDashboardPage() {
                           ) : (
                             <Btn
                               variant="success"
-                              className="!px-2 !py-1 text-xs"
+                              size="sm"
                               onClick={() => void userAction(`/unfreeze-account/${user.id}`, 'PATCH')}
                             >
                               {t('dashboard.users.unfreeze')}
@@ -2619,7 +2711,7 @@ export function AdminDashboardPage() {
                           {user.role !== 'admin' && (
                             <Btn
                               variant="danger"
-                              className="!px-2 !py-1 text-xs"
+                              size="sm"
                               onClick={() => {
                                 const name =
                                   `${String(user.firstName ?? '')} ${String(user.lastName ?? '')}`.trim() ||
@@ -2727,7 +2819,11 @@ export function AdminDashboardPage() {
                     ))}
                   </tbody>
                 </TableShell>
-                {renderPagination(commentsData.pagination, 'comments')}
+                {renderPagination(commentsData.pagination, 'comments', {
+                  pageSize: commentsPageSize,
+                  onPageSizeChange: setCommentsPageSize,
+                  pageSizeChoices: [10, 20, 50, 100],
+                })}
               </>
             )}
           </Card>
@@ -2823,7 +2919,11 @@ export function AdminDashboardPage() {
                     })}
                   </tbody>
                 </TableShell>
-                {renderPagination(studentReportsData.pagination, 'studentReports')}
+                {renderPagination(studentReportsData.pagination, 'studentReports', {
+                  pageSize: studentReportsPageSize,
+                  onPageSizeChange: setStudentReportsPageSize,
+                  pageSizeChoices: [10, 20, 50, 100],
+                })}
               </>
             )}
           </Card>
@@ -2908,7 +3008,11 @@ export function AdminDashboardPage() {
                     })}
                   </tbody>
                 </TableShell>
-                {renderPagination(roomRatingsData.pagination, 'roomRatings')}
+                {renderPagination(roomRatingsData.pagination, 'roomRatings', {
+                  pageSize: roomRatingsPageSize,
+                  onPageSizeChange: setRoomRatingsPageSize,
+                  pageSizeChoices: [10, 20, 50, 100],
+                })}
               </>
             )}
           </Card>
@@ -3448,6 +3552,53 @@ export function AdminDashboardPage() {
                 <strong>{t('dashboard.users.created')}:</strong>{' '}
                 {userDetail.createdAt ? new Date(String(userDetail.createdAt)).toLocaleString() : ''}
               </p>
+              {(() => {
+                const ip =
+                  typeof userDetail.registrationIp === 'string'
+                    ? userDetail.registrationIp.trim()
+                    : '';
+                const countryName =
+                  typeof userDetail.registrationCountryName === 'string'
+                    ? userDetail.registrationCountryName.trim()
+                    : '';
+                const countryCode =
+                  typeof userDetail.registrationCountryCode === 'string'
+                    ? userDetail.registrationCountryCode.trim()
+                    : '';
+                const city =
+                  typeof userDetail.registrationCity === 'string'
+                    ? userDetail.registrationCity.trim()
+                    : '';
+                if (!ip && !countryName && !countryCode && !city) return null;
+                const countryLabel =
+                  countryName && countryCode
+                    ? `${countryName} (${countryCode})`
+                    : countryName || countryCode;
+                return (
+                  <div className="rounded-xl border border-brand-primary/20 bg-brand-secondary/40 p-3 dark:border-brand-primary/30 dark:bg-brand-primary/10">
+                    <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-brand-primaryDark dark:text-brand-primaryLight">
+                      {t('dashboard.users.cols.registration')}
+                    </p>
+                    {ip ? (
+                      <p className="text-sm">
+                        <strong>{t('dashboard.users.registrationIp')}:</strong>{' '}
+                        <span className="font-mono">{ip}</span>
+                      </p>
+                    ) : null}
+                    {countryLabel ? (
+                      <p className="text-sm">
+                        <strong>{t('dashboard.users.registrationCountry')}:</strong>{' '}
+                        {countryLabel}
+                      </p>
+                    ) : null}
+                    {city ? (
+                      <p className="text-sm">
+                        <strong>{t('dashboard.users.registrationCity')}:</strong> {city}
+                      </p>
+                    ) : null}
+                  </div>
+                );
+              })()}
               {String(userDetail.role ?? '') !== 'teacher'
                 ? (() => {
                     const subRaw = userDetail.subscription;
