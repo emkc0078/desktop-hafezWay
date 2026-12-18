@@ -13,6 +13,7 @@ contextBridge.exposeInMainWorld('hafezwayAdmin', {
   listLocalBackups: () => ipcRenderer.invoke('admin:list-local-backups'),
   openLocalBackupsFolder: () => ipcRenderer.invoke('admin:open-local-backups-folder'),
   runLocalMongoImagesPull: () => ipcRenderer.invoke('admin:run-local-mongo-images-pull'),
+  listLocalHttpPorts: () => ipcRenderer.invoke('admin:list-local-http-ports'),
   listLocalConfigsArchives: () => ipcRenderer.invoke('admin:list-local-configs-archives'),
   pickConfigsArchive: () => ipcRenderer.invoke('admin:pick-configs-archive'),
   runRestoreOnServer: (opts) => ipcRenderer.invoke('admin:run-restore-on-server', opts),

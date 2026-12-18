@@ -160,6 +160,145 @@ ipcMain.handle('admin:run-local-mongo-images-pull', async () => {
   });
 });
 
+// ---------- Local listening HTTP ports (API picker) ----------
+
+const NON_HTTP_PORTS = new Set([
+  22, 25, 53, 110, 143, 445, 465, 587, 993, 995, 1433, 1521, 3306, 5432, 5672, 6379, 9200, 9300,
+  11211, 27017, 27018, 27019,
+]);
+
+function probeLocalHttpPort(port, timeoutMs = 350) {
+  const tryUrl = (url) =>
+    new Promise((resolve) => {
+      let settled = false;
+      let req;
+      const finish = (ok) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        try {
+          req.abort();
+        } catch {
+          /* ignore */
+        }
+        resolve(ok);
+      };
+      const timer = setTimeout(() => finish(false), timeoutMs);
+      try {
+        req = net.request({
+          method: 'GET',
+          url,
+          redirect: 'manual',
+        });
+      } catch {
+        finish(false);
+        return;
+      }
+      req.on('response', (response) => {
+        response.resume();
+        finish(true);
+      });
+      req.on('error', () => finish(false));
+      req.end();
+    });
+
+  return tryUrl(`http://127.0.0.1:${port}/api`).then((ok) =>
+    ok ? true : tryUrl(`http://127.0.0.1:${port}/`),
+  );
+}
+
+async function listListeningLocalPorts() {
+  const { execFile } = await import('node:child_process');
+  const ports = new Set();
+
+  const addPort = (raw) => {
+    const n = Number(raw);
+    if (!Number.isInteger(n) || n < 1 || n > 65535) return;
+    if (NON_HTTP_PORTS.has(n)) return;
+    ports.add(n);
+  };
+
+  const run = (cmd, args) =>
+    new Promise((resolve) => {
+      execFile(cmd, args, { windowsHide: true, maxBuffer: 2 * 1024 * 1024 }, (error, stdout) => {
+        resolve(error ? '' : String(stdout || ''));
+      });
+    });
+
+  if (process.platform === 'win32') {
+    const stdout = await run('netstat', ['-ano', '-p', 'tcp']);
+    for (const line of stdout.split(/\r?\n/)) {
+      if (!/LISTEN/i.test(line)) continue;
+      const m = line.match(/^\s*TCP\s+(\S+):(\d+)\s+/i);
+      if (!m) continue;
+      const host = m[1].toLowerCase();
+      if (
+        host === '127.0.0.1' ||
+        host === '0.0.0.0' ||
+        host === '[::]' ||
+        host === '[::1]' ||
+        host === '*'
+      ) {
+        addPort(m[2]);
+      }
+    }
+  } else {
+    const stdout = await run('lsof', ['-nP', '-iTCP', '-sTCP:LISTEN']);
+    for (const line of stdout.split(/\n/)) {
+      const m = line.match(/TCP\s+(\S+):(\d+)\s+\(LISTEN\)/i);
+      if (!m) continue;
+      const host = m[1].replace(/^\[|\]$/g, '').toLowerCase();
+      if (
+        host === '127.0.0.1' ||
+        host === '0.0.0.0' ||
+        host === '*' ||
+        host === '::' ||
+        host === '::1' ||
+        host === 'localhost'
+      ) {
+        addPort(m[2]);
+      }
+    }
+  }
+
+  // Always consider common API/dev ports even if lsof parsing missed them.
+  for (let p = 3000; p <= 3020; p += 1) ports.add(p);
+  for (const p of [4000, 5000, 5173, 8000, 8080, 8081, 8888, 9000]) {
+    ports.add(p);
+  }
+
+  const candidates = [...ports].sort((a, b) => a - b);
+  const httpPorts = [];
+  const concurrency = 8;
+  for (let i = 0; i < candidates.length; i += concurrency) {
+    const batch = candidates.slice(i, i + concurrency);
+    const results = await Promise.all(batch.map(async (port) => ((await probeLocalHttpPort(port)) ? port : null)));
+    for (const port of results) {
+      if (port != null) httpPorts.push(port);
+    }
+  }
+
+  return httpPorts;
+}
+
+ipcMain.handle('admin:list-local-http-ports', async () => {
+  try {
+    const ports = await listListeningLocalPorts();
+    return {
+      ok: true,
+      ports,
+      urls: ports.map((port) => `http://localhost:${port}`),
+    };
+  } catch (error) {
+    return {
+      ok: false,
+      ports: [],
+      urls: [],
+      error: error instanceof Error ? error.message : String(error),
+    };
+  }
+});
+
 // ---------- Restore-from-backup support ----------
 
 function configsArchiveSearchDirs() {

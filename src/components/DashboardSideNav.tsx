@@ -31,14 +31,6 @@ type Props = {
   onMobileOpenChange: (open: boolean) => void;
 };
 
-function itemButtonClass(active: boolean) {
-  return `flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2.5 text-start text-sm font-medium transition ${
-    active
-      ? 'bg-brand-primary text-white'
-      : 'text-text-secondary hover:bg-gray-100 dark:text-gray-200 dark:hover:bg-gray-800'
-  }`;
-}
-
 function Badge({
   count,
   tone,
@@ -51,15 +43,15 @@ function Badge({
   if (count <= 0) return null;
   return (
     <span
-      className={`min-w-5 shrink-0 rounded-full px-1.5 py-0.5 text-center text-xs font-semibold ${
+      className={`min-w-[1.25rem] shrink-0 rounded-full px-1.5 py-0.5 text-center text-[11px] font-bold leading-none ${
         active
-          ? 'bg-white text-brand-primary'
+          ? 'bg-brand-primary text-white'
           : tone === 'red'
-            ? 'bg-red-600 text-white'
+            ? 'bg-red-500 text-white'
             : 'bg-amber-500 text-white'
       }`}
     >
-      {count}
+      {count > 99 ? '99+' : count}
     </span>
   );
 }
@@ -67,7 +59,7 @@ function Badge({
 function Chevron({ expanded }: { expanded: boolean }) {
   return (
     <svg
-      className={`h-4 w-4 shrink-0 transition-transform ${
+      className={`h-3.5 w-3.5 shrink-0 opacity-70 transition-transform duration-200 ${
         expanded ? 'rotate-90' : 'rtl:rotate-180'
       }`}
       viewBox="0 0 20 20"
@@ -80,6 +72,26 @@ function Chevron({ expanded }: { expanded: boolean }) {
         clipRule="evenodd"
       />
     </svg>
+  );
+}
+
+function navItemClass(active: boolean, nested = false) {
+  const base =
+    'group relative flex w-full items-center justify-between gap-2 rounded-xl text-start transition duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/35';
+  const pad = nested ? 'px-3 py-2 text-[13px]' : 'px-3 py-2.5 text-sm';
+  if (active) {
+    return `${base} ${pad} bg-brand-secondary font-semibold text-brand-primaryDark shadow-sm ring-1 ring-brand-primary/20 dark:bg-brand-primary/20 dark:text-brand-primaryLight dark:ring-brand-primary/30`;
+  }
+  return `${base} ${pad} font-medium text-text-secondary hover:bg-gray-100/90 hover:text-text-primary dark:text-gray-300 dark:hover:bg-gray-800/90 dark:hover:text-gray-50`;
+}
+
+function ActiveAccent({ active }: { active: boolean }) {
+  if (!active) return null;
+  return (
+    <span
+      className="absolute inset-y-1.5 start-0 w-1 rounded-full bg-brand-primary"
+      aria-hidden
+    />
   );
 }
 
@@ -98,6 +110,33 @@ function findActiveLabel(entries: readonly DashboardNavEntry[], activeId: string
 function groupContainsActive(group: DashboardNavGroup, activeId: string): boolean {
   if (group.tabId === activeId) return true;
   return group.children.some((c) => c.id === activeId);
+}
+
+function NavLeaf({
+  item,
+  active,
+  nested,
+  onClick,
+}: {
+  item: DashboardNavItem;
+  active: boolean;
+  nested?: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={navItemClass(active, nested)}
+      aria-current={active ? 'page' : undefined}
+    >
+      <ActiveAccent active={active} />
+      <span className={`min-w-0 flex-1 truncate ${nested ? 'ps-1' : 'ps-1.5'}`}>
+        {item.label}
+      </span>
+      <Badge count={item.badge ?? 0} tone={item.badgeTone} active={active} />
+    </button>
+  );
 }
 
 function NavTree({
@@ -119,21 +158,16 @@ function NavTree({
     <ul className="flex flex-col gap-1 p-3">
       {entries.map((entry) => {
         if (entry.kind === 'item') {
-          const active = activeId === entry.id;
           return (
             <li key={entry.id}>
-              <button
-                type="button"
+              <NavLeaf
+                item={entry}
+                active={activeId === entry.id}
                 onClick={() => {
                   onSelect(entry.id);
                   onAfterSelect?.();
                 }}
-                className={itemButtonClass(active)}
-                aria-current={active ? 'page' : undefined}
-              >
-                <span className="min-w-0 flex-1 truncate">{entry.label}</span>
-                <Badge count={entry.badge ?? 0} tone={entry.badgeTone} active={active} />
-              </button>
+              />
             </li>
           );
         }
@@ -141,63 +175,94 @@ function NavTree({
         const expanded = expandedIds.has(entry.id);
         const parentActive = entry.tabId != null && activeId === entry.tabId;
         const hasOwnTab = entry.tabId != null;
+        const sectionActive = groupContainsActive(entry, activeId);
 
         return (
-          <li key={entry.id}>
-            <div className="flex items-stretch gap-0.5">
-              <button
-                type="button"
-                onClick={() => {
-                  if (hasOwnTab) {
+          <li key={entry.id} className="mt-3 first:mt-0">
+            {/* Section label — quiet hierarchy, not a competing nav button */}
+            {!hasOwnTab ? (
+              <div className="mb-1.5 flex items-center justify-between gap-2 px-2.5">
+                <button
+                  type="button"
+                  className="flex min-w-0 flex-1 items-center gap-1.5 text-start"
+                  onClick={() => onToggleGroup(entry.id)}
+                  aria-expanded={expanded}
+                >
+                  <span className="truncate text-[11px] font-bold uppercase tracking-[0.08em] text-text-muted dark:text-gray-500">
+                    {entry.label}
+                  </span>
+                  <Chevron expanded={expanded} />
+                </button>
+                <Badge
+                  count={entry.badge ?? 0}
+                  tone={entry.badgeTone}
+                  active={false}
+                />
+              </div>
+            ) : (
+              <div
+                className={`mb-1 flex items-stretch gap-1 rounded-xl ${
+                  sectionActive && !parentActive
+                    ? 'bg-gray-50/80 dark:bg-gray-900/40'
+                    : ''
+                }`}
+              >
+                <button
+                  type="button"
+                  onClick={() => {
                     onSelect(entry.tabId!);
                     onAfterSelect?.();
                     if (!expanded) onToggleGroup(entry.id);
-                  } else {
-                    onToggleGroup(entry.id);
-                  }
-                }}
-                className={`${itemButtonClass(parentActive)} min-w-0 flex-1`}
-                aria-current={parentActive ? 'page' : undefined}
-                aria-expanded={expanded}
-              >
-                <span className="min-w-0 flex-1 truncate">{entry.label}</span>
-                <Badge count={entry.badge ?? 0} tone={entry.badgeTone} active={parentActive} />
-              </button>
-              <button
-                type="button"
-                className={`inline-flex w-9 shrink-0 items-center justify-center rounded-lg transition ${
-                  parentActive
-                    ? 'text-white/90 hover:bg-white/15'
-                    : 'text-text-muted hover:bg-gray-100 dark:text-gray-400 dark:hover:bg-gray-800'
-                }`}
-                onClick={() => onToggleGroup(entry.id)}
-                aria-label={entry.label}
-                aria-expanded={expanded}
-              >
-                <Chevron expanded={expanded} />
-              </button>
-            </div>
+                  }}
+                  className={`${navItemClass(parentActive)} min-w-0 flex-1`}
+                  aria-current={parentActive ? 'page' : undefined}
+                  aria-expanded={expanded}
+                >
+                  <ActiveAccent active={parentActive} />
+                  <span className="min-w-0 flex-1 truncate ps-1.5 text-start">
+                    {entry.label}
+                  </span>
+                  <Badge
+                    count={entry.badge ?? 0}
+                    tone={entry.badgeTone}
+                    active={parentActive}
+                  />
+                </button>
+                <button
+                  type="button"
+                  className={`inline-flex w-9 shrink-0 items-center justify-center rounded-xl text-text-muted transition hover:bg-gray-100 hover:text-text-primary dark:hover:bg-gray-800 dark:hover:text-gray-200 ${
+                    parentActive ? 'text-brand-primaryDark dark:text-brand-primaryLight' : ''
+                  }`}
+                  onClick={() => onToggleGroup(entry.id)}
+                  aria-label={entry.label}
+                  aria-expanded={expanded}
+                >
+                  <Chevron expanded={expanded} />
+                </button>
+              </div>
+            )}
+
             {expanded && entry.children.length > 0 ? (
-              <ul className="mt-1 flex flex-col gap-0.5 border-s border-gray-200 ms-3 ps-2 dark:border-gray-700">
-                {entry.children.map((child) => {
-                  const active = activeId === child.id;
-                  return (
-                    <li key={child.id}>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          onSelect(child.id);
-                          onAfterSelect?.();
-                        }}
-                        className={itemButtonClass(active)}
-                        aria-current={active ? 'page' : undefined}
-                      >
-                        <span className="min-w-0 flex-1 truncate">{child.label}</span>
-                        <Badge count={child.badge ?? 0} tone={child.badgeTone} active={active} />
-                      </button>
-                    </li>
-                  );
-                })}
+              <ul
+                className={`flex flex-col gap-0.5 ${
+                  hasOwnTab
+                    ? 'ms-2 border-s border-gray-200 ps-2 dark:border-gray-700'
+                    : 'gap-0.5'
+                }`}
+              >
+                {entry.children.map((child) => (
+                  <li key={child.id}>
+                    <NavLeaf
+                      item={child}
+                      active={activeId === child.id}
+                      nested
+                      onClick={() => {
+                        onSelect(child.id);
+                        onAfterSelect?.();
+                      }}
+                    />
+                  </li>
+                ))}
               </ul>
             ) : null}
           </li>
@@ -282,10 +347,10 @@ export function DashboardSideNav({
   return (
     <>
       {/* Mobile top bar */}
-      <div className="flex items-center gap-3 border-b border-gray-200 bg-white px-4 py-2.5 dark:border-gray-700 dark:bg-gray-900 lg:hidden">
+      <div className="flex items-center gap-3 border-b border-gray-200/90 bg-white/95 px-4 py-3 backdrop-blur dark:border-gray-800 dark:bg-gray-900/95 lg:hidden">
         <button
           type="button"
-          className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-gray-200 text-text-secondary hover:bg-gray-50 dark:border-gray-600 dark:text-gray-200 dark:hover:bg-gray-800"
+          className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-gray-200 bg-white text-text-secondary shadow-sm hover:bg-gray-50 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-200 dark:hover:bg-gray-700"
           onClick={() => onMobileOpenChange(true)}
           aria-label={t('dashboard.nav.openMenu')}
           aria-expanded={mobileOpen}
@@ -304,7 +369,7 @@ export function DashboardSideNav({
           </svg>
         </button>
         <div className="min-w-0 flex-1">
-          <div className="text-xs font-medium text-text-muted dark:text-gray-400">
+          <div className="text-[11px] font-semibold uppercase tracking-wide text-text-muted dark:text-gray-500">
             {t('dashboard.nav.menu')}
           </div>
           <div className="truncate text-sm font-semibold text-text-primary dark:text-gray-100">
@@ -313,55 +378,71 @@ export function DashboardSideNav({
         </div>
       </div>
 
-      {/* Desktop sidebar — sticky within the app scroll container; logical start side for RTL */}
+      {/* Desktop sidebar */}
       <aside
-        className="sticky top-0 z-20 hidden max-h-[100dvh] w-56 shrink-0 overflow-y-auto border-e border-gray-200 bg-gray-50 dark:border-gray-700 dark:bg-gray-950 lg:block xl:w-60"
+        className="admin-side-nav sticky top-0 z-20 hidden max-h-[100dvh] w-64 shrink-0 flex-col overflow-hidden border-e border-gray-200/90 bg-white dark:border-gray-800 dark:bg-gray-950 lg:flex xl:w-72"
         aria-label={t('dashboard.nav.menu')}
       >
-        <div className="sticky top-0 border-b border-gray-200 bg-gray-50 px-4 py-3 dark:border-gray-700 dark:bg-gray-950">
-          <h2 className="text-xs font-semibold uppercase tracking-wide text-text-muted dark:text-gray-400">
-            {t('dashboard.nav.menu')}
-          </h2>
+        <div className="shrink-0 border-b border-gray-100 px-4 py-4 dark:border-gray-800">
+          <div className="flex items-center gap-2.5">
+            <span className="inline-flex h-8 w-1.5 rounded-full bg-brand-primary" aria-hidden />
+            <div>
+              <h2 className="text-sm font-semibold text-text-primary dark:text-gray-100">
+                {t('dashboard.nav.menu')}
+              </h2>
+              <p className="text-[11px] text-text-muted dark:text-gray-500">
+                {activeLabel || '—'}
+              </p>
+            </div>
+          </div>
         </div>
-        <NavTree
-          entries={entries}
-          activeId={activeId}
-          onSelect={onSelect}
-          expandedIds={expandedIds}
-          onToggleGroup={toggleGroup}
-        />
+        <div className="admin-side-nav-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain">
+          <NavTree
+            entries={entries}
+            activeId={activeId}
+            onSelect={onSelect}
+            expandedIds={expandedIds}
+            onToggleGroup={toggleGroup}
+          />
+        </div>
       </aside>
 
-      {/* Mobile drawer overlay */}
+      {/* Mobile drawer */}
       {mobileOpen ? (
         <div className="fixed inset-0 z-40 lg:hidden" role="presentation">
           <button
             type="button"
-            className="absolute inset-0 bg-black/40"
+            className="absolute inset-0 bg-black/45 backdrop-blur-[1px]"
             aria-label={t('dashboard.nav.closeMenu')}
             onClick={closeMobile}
           />
           <aside
             id="dashboard-mobile-nav"
-            className="absolute inset-y-0 start-0 flex w-[min(18rem,88vw)] flex-col bg-white shadow-xl dark:bg-gray-900"
+            className="admin-side-nav absolute inset-y-0 start-0 flex w-[min(20rem,92vw)] flex-col border-e border-gray-200 bg-white shadow-2xl dark:border-gray-800 dark:bg-gray-950"
             role="dialog"
             aria-modal="true"
             aria-label={t('dashboard.nav.menu')}
           >
-            <div className="flex items-center justify-between gap-3 border-b border-gray-200 px-4 py-3 dark:border-gray-700">
-              <h2 className="text-sm font-semibold text-text-primary dark:text-gray-100">
-                {t('dashboard.nav.menu')}
-              </h2>
+            <div className="flex items-center justify-between gap-3 border-b border-gray-100 px-4 py-3.5 dark:border-gray-800">
+              <div className="flex min-w-0 items-center gap-2.5">
+                <span className="inline-flex h-7 w-1.5 rounded-full bg-brand-primary" aria-hidden />
+                <div className="min-w-0">
+                  <h2 className="truncate text-sm font-semibold text-text-primary dark:text-gray-100">
+                    {t('dashboard.nav.menu')}
+                  </h2>
+                  <p className="truncate text-[11px] text-text-muted">{activeLabel}</p>
+                </div>
+              </div>
               <button
                 type="button"
-                className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-2xl leading-none text-gray-400 hover:bg-gray-100 hover:text-gray-700 dark:hover:bg-gray-800 dark:hover:text-gray-200"
+                className="inline-flex h-9 w-9 items-center justify-center rounded-xl text-xl leading-none text-gray-400 hover:bg-gray-100 hover:text-gray-700 dark:hover:bg-gray-800 dark:hover:text-gray-200"
                 onClick={closeMobile}
                 aria-label={t('dashboard.nav.closeMenu')}
               >
                 ×
               </button>
             </div>
-            <div className="flex-1 overflow-y-auto">
+            <div className="admin-side-nav-scroll min-h-0 flex-1 overflow-y-auto">
               <NavTree
                 entries={entries}
                 activeId={activeId}

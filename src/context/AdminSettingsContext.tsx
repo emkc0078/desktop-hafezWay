@@ -35,11 +35,12 @@ function initialServerUrl(): string {
   const stored = localStorage.getItem(STORAGE_SERVER);
   if (!stored) return REMOTE_SERVER;
   const normalized = normalizeServerUrl(stored);
-  if (normalized === DEFAULT_SERVER || normalized === REMOTE_SERVER) return normalized;
   if (LEGACY_REMOTE_SERVERS.includes(normalized)) {
     localStorage.setItem(STORAGE_SERVER, REMOTE_SERVER);
+    return REMOTE_SERVER;
   }
-  return REMOTE_SERVER;
+  // Keep local, remote, or any manually entered API base URL.
+  return normalized || REMOTE_SERVER;
 }
 
 function readPersisted(key: string): string {

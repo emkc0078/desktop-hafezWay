@@ -9,6 +9,7 @@ import {
   Field,
   Input,
   MessageBanner,
+  Select,
   TableShell,
   tableCellClass,
   tableHeadClass,
@@ -37,6 +38,7 @@ export function NewsletterSubscribersPanel() {
   const [searchInput, setSearchInput] = useState('');
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(50);
   const [pages, setPages] = useState(1);
   const [total, setTotal] = useState(0);
   const [message, setMessage] = useState<{ type: 'ok' | 'err'; text: string } | null>(
@@ -50,7 +52,7 @@ export function NewsletterSubscribersPanel() {
     try {
       const q = new URLSearchParams({
         page: String(page),
-        limit: '50',
+        limit: String(pageSize),
       });
       if (search.trim()) q.set('search', search.trim());
       const res = await adminFetchJson<ListResponse>(
@@ -69,7 +71,7 @@ export function NewsletterSubscribersPanel() {
     } finally {
       setLoading(false);
     }
-  }, [adminToken, logsApiBase, page, search, t]);
+  }, [adminToken, logsApiBase, page, pageSize, search, t]);
 
   useEffect(() => {
     void load();
@@ -185,27 +187,49 @@ export function NewsletterSubscribersPanel() {
         </tbody>
       </TableShell>
 
-      {pages > 1 ? (
-        <div className="mt-4 flex flex-wrap items-center gap-2">
-          <Btn
-            variant="secondary"
-            disabled={page <= 1 || loading}
-            onClick={() => setPage((p) => Math.max(1, p - 1))}
+      <div className="mt-4 flex flex-wrap items-center gap-2">
+        <label className="relative z-10 flex shrink-0 items-center gap-2 text-sm text-text-secondary">
+          <span>{t('common.perPage')}</span>
+          <Select
+            className="relative z-10 w-auto min-w-[4.5rem] shrink-0"
+            value={String(pageSize)}
+            disabled={loading}
+            onChange={(e) => {
+              const size = Number(e.target.value);
+              if (!Number.isFinite(size) || size < 1) return;
+              setPageSize(size);
+              setPage(1);
+            }}
           >
-            {t('common.previous')}
-          </Btn>
-          <span className="text-sm text-text-muted">
-            {t('common.pageOf', { page, pages, total })}
-          </span>
-          <Btn
-            variant="secondary"
-            disabled={page >= pages || loading}
-            onClick={() => setPage((p) => Math.min(pages, p + 1))}
-          >
-            {t('common.next')}
-          </Btn>
-        </div>
-      ) : null}
+            {[10, 20, 50, 100].map((n) => (
+              <option key={n} value={String(n)}>
+                {n}
+              </option>
+            ))}
+          </Select>
+        </label>
+        {pages > 1 ? (
+          <>
+            <Btn
+              variant="secondary"
+              disabled={page <= 1 || loading}
+              onClick={() => setPage((p) => Math.max(1, p - 1))}
+            >
+              {t('common.previous')}
+            </Btn>
+            <span className="text-sm text-text-muted">
+              {t('common.pageOf', { page, pages, total })}
+            </span>
+            <Btn
+              variant="secondary"
+              disabled={page >= pages || loading}
+              onClick={() => setPage((p) => Math.min(pages, p + 1))}
+            >
+              {t('common.next')}
+            </Btn>
+          </>
+        ) : null}
+      </div>
     </Card>
   );
 }

@@ -999,17 +999,17 @@ export function CustomerServiceChatPanel({
   );
 
   return (
-    <Card className="overflow-hidden p-0">
-      <div className="grid min-h-[620px] grid-cols-1 lg:grid-cols-[minmax(260px,360px)_1fr]">
+    <Card className="overflow-hidden" padded={false}>
+      <div className="grid min-h-[620px] grid-cols-1 lg:grid-cols-[minmax(280px,340px)_1fr]">
         <aside
-          className={`border-gray-200 dark:border-gray-700 lg:border-e ${
+          className={`border-gray-200 bg-gray-50/50 dark:border-gray-700 dark:bg-gray-900/40 lg:border-e ${
             selectedId ? 'hidden lg:block' : 'block'
           }`}
         >
-          <div className="border-b border-gray-200 p-4 dark:border-gray-700">
+          <div className="border-b border-gray-200/90 p-4 dark:border-gray-700">
             <div className="flex items-start justify-between gap-2">
               <div>
-                <h2 className="text-lg font-semibold text-text-primary dark:text-gray-100">
+                <h2 className="text-base font-semibold tracking-tight text-text-primary dark:text-gray-100">
                   {t('dashboard.customerService.title')}
                 </h2>
                 <p className="mt-1 text-xs text-text-muted dark:text-gray-400">
@@ -1093,10 +1093,10 @@ export function CustomerServiceChatPanel({
                     key={conversation._id}
                     type="button"
                     onClick={() => selectConversation(conversation)}
-                    className={`w-full border-b border-gray-100 p-4 text-start transition dark:border-gray-700 ${
+                    className={`w-full border-b border-gray-100 p-3.5 text-start transition dark:border-gray-800 ${
                       selectedId === conversation._id
-                        ? 'bg-brand-primary/10'
-                        : 'hover:bg-gray-50 dark:hover:bg-gray-700/60'
+                        ? 'border-s-4 border-s-brand-primary bg-brand-secondary/50 dark:bg-brand-primary/15'
+                        : 'border-s-4 border-s-transparent hover:bg-white dark:hover:bg-gray-800/70'
                     }`}
                   >
                     <div className="flex items-start justify-between gap-2">
@@ -1142,7 +1142,7 @@ export function CustomerServiceChatPanel({
             </div>
           ) : (
             <>
-              <header className="flex items-center gap-3 border-b border-gray-200 p-4 dark:border-gray-700">
+              <header className="flex items-center gap-3 border-b border-gray-200/90 bg-white/80 p-4 backdrop-blur dark:border-gray-700 dark:bg-gray-800/80">
                 <button
                   type="button"
                   className="rounded-lg px-2 py-1 text-xl hover:bg-gray-100 dark:hover:bg-gray-700 lg:hidden"
@@ -1152,7 +1152,7 @@ export function CustomerServiceChatPanel({
                   ←
                 </button>
                 <div className="min-w-0">
-                  <h3 className="truncate font-semibold text-text-primary dark:text-gray-100">
+                  <h3 className="truncate text-base font-semibold tracking-tight text-text-primary dark:text-gray-100">
                     {userName(userForConversation(selectedConversation), t('common.noName'))}
                   </h3>
                   <div className="mt-1 flex flex-wrap items-center gap-2">
@@ -1180,7 +1180,7 @@ export function CustomerServiceChatPanel({
                 </div>
               </header>
 
-              <div className="flex-1 space-y-3 overflow-y-auto bg-gray-50 p-4 dark:bg-gray-900/60">
+              <div className="flex-1 space-y-3 overflow-y-auto bg-gradient-to-b from-gray-50 to-white p-4 dark:from-gray-900/70 dark:to-gray-900/40">
                 {messagesLoading && messages.length === 0 ? (
                   <p className="text-center text-sm text-text-secondary dark:text-gray-300">
                     {t('common.loading')}
